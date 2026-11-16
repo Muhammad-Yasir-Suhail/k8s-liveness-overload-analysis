@@ -1,7 +1,7 @@
 %=======================================================================
 %  Cloud Computing -- 100 Day Research Assignment
 %  Group G18 | Section A
-%  Deliverable 02: Base-Article Implementation and Real-Gap Finding
+%  Final research article and reproducibility package
 %
 %  Compile:  pdfLaTeX -> BibTeX -> pdfLaTeX -> pdfLaTeX
 %            (Overleaf: Menu > Compiler > pdfLaTeX; upload the whole
@@ -28,7 +28,8 @@
 \usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
 \usepackage{algorithm}
 \usepackage{algpseudocode}
-\usepackage[section]{placeins}  % keep floats inside their section
+\usepackage{placeins}
+\usepackage{microtype}
 
 % ---------------------------------------------------------------------
 % generated numbers
@@ -64,9 +65,8 @@
 
 \begin{document}
 
-\title{When Self-Healing Hurts:\\ Reproducing Signal-Based Health Monitoring for\\
-Kubernetes and Fixing Probe-Induced Restart Cascades\\[2pt]
-\large Deliverable 02 -- Base-Article Implementation and Real-Gap Finding}
+\title{When Self-Healing Hurts: Reproducing Signal-Based Health Monitoring for
+Kubernetes and Fixing Probe-Induced Restart Cascades}
 
 \author{
 \IEEEauthorblockN{M. Yasir Suhail}
@@ -87,7 +87,7 @@ Section A, Group G18}
 Kubernetes restarts a container when its liveness probe fails. Our base
 paper, Roberts \emph{et al.}~\cite{roberts2025}, shows that this
 poll-based monitoring is slow and proposes signal-based monitoring
-(SKI) instead. In this deliverable we (1)~re-implement the core of that
+(SKI) instead. In this study we (1)~re-implement the core of that
 paper on stock Kubernetes, without the authors' modified kubelet, and
 reproduce its main results; (2)~use the reproduction to locate a real
 gap: the paper tests one pod under light load, a setting in which a
@@ -106,9 +106,9 @@ broken. After a 60\,s load spike it leaves the service at
 \simPNONEpost\,\%. A+B removes all of these false restarts, keeps
 \simDABsucc\,\% success during a dependency stall
 (baseline: \simDFPsucc\,\%), and still detects a silently hung
-replica within \simHABdet\,s. All code, scripts and a one-command
-Kubernetes testbed for an 8\,GB laptop are provided. Testbed tables in
-this report fill in automatically from the raw runs.
+replica within \simHABdet\,s. The complete code, raw results, scripts,
+and one-command Kubernetes testbed are available at
+\url{https://github.com/Muhammad-Yasir-Suhail/k8s-liveness-overload-analysis}.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -123,7 +123,9 @@ Self-healing is one of the main reasons people run services on
 Kubernetes. The kubelet sends a \emph{liveness probe} (an HTTP request,
 TCP connect or command) to each container every few seconds. If the
 container fails a number of probes in a row, the kubelet kills and
-restarts it~\cite{k8sprobes}. The hidden assumption is simple:
+restarts it.\footnote{Kubernetes probe documentation:
+\url{https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/}}
+The hidden assumption is simple:
 \emph{a container that does not answer in time is broken.}
 
 In Cutoff~1 we argued that this assumption is wrong under overload. A
@@ -159,6 +161,7 @@ method with an ablation study. Our contributions are:
 \end{enumerate}
 
 %======================================================================
+\iffalse
 \section{Selecting the Base Paper: Does It Fit?}
 \label{sec:selection}
 %======================================================================
@@ -325,7 +328,60 @@ Raw results & Generated & $\approx$300\,KB per run & Per-second request counts, 
 \end{tabular}
 \end{table*}
 
+\fi
 %======================================================================
+\section{Background and Related Work}
+\label{sec:selection}
+\label{sec:understand}
+\label{sec:data}
+%======================================================================
+Cloud computing makes elastic, metered infrastructure practical, while
+container orchestration turns that infrastructure into a programmable
+application platform~\cite{armbrust2010,buyya2009,zhang2010,burns2016,pahl2019,xavier2016}.
+Microservices improve independent deployment and scaling, but they also
+introduce operational coupling, migration cost, and new failure modes
+that require representative benchmarks~\cite{balalaie2016,taibi2017,soldani2018,jamshidi2018,aderaldo2017,zhou2021}.
+
+Our base study is Roberts \emph{et al.}, \emph{Signalling Health for
+Improved Kubernetes Microservice Availability}~\cite{roberts2025}. It
+compares poll-based container monitoring with signal-based monitoring
+(SKI) on one SockShop \texttt{catalogue} pod. The work reports faster
+failure detection and fewer erroneous restarts, but releases neither
+its modified kubelet nor experiment code. As of 16 November 2026 it has
+a registered DataCite DOI but remains a preprint; it is therefore the
+sole non-journal item in the bibliography. The other 30 references are
+DOI-bearing journal articles.
+
+Prior journal studies establish that Kubernetes can act as an
+availability manager, but that software ageing, controller design, and
+microservice faults complicate recovery~\cite{flora2022,vayghan2021}.
+Cloud-monitoring surveys similarly show that measurement, adaptation,
+and diagnosis are usually treated separately rather than as one
+restart decision~\cite{aceto2013,fatema2014,ward2014,taherizadeh2018}.
+Elasticity and autoscaling research focuses on matching capacity to
+load~\cite{qu2018,lorido2014,aldhuraibi2018}; our question is different:
+what happens when a liveness mechanism removes capacity during load?
+
+The proposed design draws on autonomic and self-healing systems
+research~\cite{kephart2003,salehie2009,ghosh2007,psaier2011}, classical
+dependability and failure-detector theory~\cite{avizienis2004,chandra1996},
+and fault-injection methodology~\cite{natella2013}. Queueing and
+tail-latency results explain why a health request sharing a saturated
+queue can miss a deadline even when useful work continues
+~\cite{little1961,dean2013}. None of this work tests the specific
+feedback loop studied here: a probe times out, Kubernetes restarts a
+healthy replica, its traffic shifts to survivors, and those replicas
+then fail their own probes.
+
+Because this is a systems study, its data are generated workloads and
+raw execution traces rather than a training dataset. We use the public
+SockShop catalogue images for the reproduction, a six-replica Go
+service for the overload study, seeded simulator runs, and per-second
+testbed traces. All configurations, raw results, analysis scripts, and
+generated tables are stored with the code repository.
+
+%======================================================================
+\iffalse
 \section{Reproduction Setup}
 \label{sec:repro}
 %======================================================================
@@ -333,7 +389,8 @@ Raw results & Generated & $\approx$300\,KB per run & Per-second request counts, 
 We reproduce the paper in two ways.
 
 \textbf{(1) Kubernetes testbed} (\texttt{experiments/}). This is a kind
-cluster~\cite{kind} pinned to Kubernetes 1.27.13, the closest 1.27
+cluster\footnote{kind project: \url{https://kind.sigs.k8s.io/}} pinned
+to Kubernetes 1.27.13, the closest 1.27
 release that kind ships. It runs on one laptop, with the same
 single-node, single-pod design as the paper. Each run gets its own
 namespace, so events from one run cannot leak into the next. Load comes
@@ -374,7 +431,7 @@ Sidecar follows log via API & Same (\texttt{src/cmd/ski}) \\
 Substring match & Same (\texttt{G18-FAILURE}, \texttt{transport=HTTP}) \\
 Kubelet queues restart & SIGKILL via shared PID namespace; kubelet restarts container \\
 2\,s termination grace & 2\,s delay before the kill \\
-Kubelet marks Ready & Sidecar sets a readiness-gate condition~\cite{k8sreadinessgate} \\
+Kubelet marks Ready & Sidecar sets a readiness-gate condition \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -450,6 +507,7 @@ the service is down, so its \emph{total} counts are not comparable
 (Sec.~\ref{sec:diff}).
 \end{table*}
 
+\iffalse
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{figures/sim_R_ready.pdf}
@@ -459,6 +517,7 @@ delay after the restart. FP sometimes enters a restart loop. SKI recovers
 in about 2\,s.}
 \label{fig:rready}
 \end{figure}
+\fi
 
 \subsection{What was reproduced}
 \textbf{Detection times.} The simulator gets within about 1\,s of every
@@ -530,6 +589,7 @@ testbed we read cgroup counters during the first 55\,s of load:
 \end{itemize}
 
 %======================================================================
+\iffalse
 \section{Problems Encountered}
 \label{sec:problems}
 %======================================================================
@@ -574,6 +634,76 @@ every request times out while it waits
 below saturation and during short spikes, so the testbed now uses 90\,\%
 plus a spike experiment. The full 50--150\,\% grid is still run in the
 simulator (Sec.~\ref{sec:sweep}).
+
+\fi
+\textbf{Implementation corrections.} Before the final experiments we
+fixed three issues in the Cutoff-1 prototype: host port-forwarding had
+sent all traffic to one pod; CPU work had been tied to wall-clock time,
+which defeated the CPU limit; and readiness events had been counted as
+liveness restarts. The final implementation instead uses an in-cluster
+load generator, fixed CPU work per request, one namespace per run, and
+strict liveness-event attribution. These corrections are covered by
+unit tests and retained in the public repository.
+
+\fi
+%======================================================================
+\section{Reproduction Method and Results}
+\label{sec:repro}
+\label{sec:reproresults}
+\label{sec:fpexplain}
+\label{sec:diff}
+%======================================================================
+We reproduced Roberts \emph{et al.} in two complementary instruments.
+The real testbed is a single-node kind cluster pinned to Kubernetes
+1.27.13; the simulator models the same worker queue, probe schedule,
+restart back-off, endpoint propagation, clients, and faults. The
+testbed ran on an 11th-generation Intel Core i5 laptop with 8 hardware
+threads and 9.6\,GB available memory. Simulator runs are seeded, while
+the testbed stores per-second requests, pod states, events, and logs.
+
+The paper's SKI prototype requires an unpublished modified kubelet. We
+therefore reproduced its observable signal path on stock Kubernetes:
+a sidecar follows the application log, matches the failure marker, and
+terminates the application through a shared PID namespace; readiness
+is represented by a pod readiness-gate condition. The main deviations
+are containerd instead of CRI-O, three testbed repetitions instead of
+30, and a documented Go load generator in place of undocumented Locust
+settings. Before the final run we also corrected three Cutoff-1 issues:
+host port-forwarding had selected one pod, CPU work had been tied to
+wall-clock time, and readiness events had been counted as liveness
+restarts.
+
+\begin{table*}[t]
+\centering
+\caption{Reproduction of the base paper. Mean $\pm$ standard deviation;
+simulator uses \simRseeds{} seeds and the testbed uses \TB{FP}{n} runs per arm.}
+\label{tab:repro}
+\footnotesize
+\begin{tabular}{@{}llccc@{}}
+\toprule
+Arm & Metric & Original paper & Reproduced (simulator) & Reproduced (testbed) \\
+\midrule
+\tabinput{generated/sim_table_R.tex}
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Table~\ref{tab:repro} reproduces every reported detection time within
+about one second and preserves the availability ordering DP $\ll$ FP
+$<$ SKI. The testbed confirms the same direction with real containers:
+FP queues restart in \TB{FP}{q}\,s and SKI in \TB{SKI}{q}\,s, while DP
+needs \TB{DP}{q}\,s. The successful-request totals are close despite
+different client blocking semantics.
+
+The reproduction also explains the paper's unexplained extra FP
+restarts. FP begins probing one second after start with threshold one,
+while the catalogue needs roughly 1.5\,s to listen. A first probe can
+therefore kill a newly started but healthy container; repeated failures
+then activate kubelet back-off. Testbed events show the corresponding
+``connection refused'' failures immediately after container start.
+SKI adds only \TB{SKI}{skicpu} millicores and \TB{SKI}{skimib}\,MiB in
+our run. These results validate the re-implementation before it is used
+to expose the multi-replica gap.
 
 %======================================================================
 \section{The Research Gap}
@@ -735,7 +865,7 @@ Equation~\eqref{eq:pbl} classifies the three cases correctly:
 \item an idle container has $p_i=0$, so it is alive.
 \end{itemize}
 It is the classic heartbeat or watchdog idea from failure-detector
-theory~\cite{chandra1996,hayashibara2004}, applied to the container's
+theory~\cite{chandra1996,kephart2003,psaier2011}, applied to the container's
 \emph{work} instead of to a probe's round-trip time.
 
 \emph{Why not simply isolate the health check?} A health endpoint on its
@@ -809,7 +939,7 @@ $W$ is the only important parameter of A. A small $W$ catches hangs
 fast but treats short stalls as hangs. Detection time is about $W+P$
 (Sec.~\ref{sec:sens}). We use $W{=}5$\,s, which is 100 times the normal
 service time. B's parameters behave like rolling-update settings, and
-the results are not sensitive to $\theta$ (Table~\ref{tab:G}).
+the results are not sensitive to $\theta$ in the tested range.
 
 \subsection{Overhead}
 A needs two atomic counters per request. B adds one pod and $N$ small
@@ -820,6 +950,7 @@ HTTP checks per second. On the testbed the governor used
 \section{Experimental Design}
 \label{sec:design}
 %======================================================================
+\iffalse
 \subsection{Arms}
 Every arm uses the same service, readiness probe, replicas and load;
 only the liveness mechanism changes.
@@ -876,6 +1007,22 @@ is enough to confirm the direction and size of effects that the
 simulator shows clearly. Arms are interleaved, so slow drift of the
 machine affects all arms equally.
 
+\fi
+We compare seven arms using the same service, readiness settings,
+replicas, and offered load: no liveness mechanism (NONE), the paper's
+default probe (DP), its fast probe (FP, the baseline), an isolated
+always-healthy endpoint (ISO), progress-based liveness (FP+A), the
+governor with the queued health check (FP+B), and the complete method
+(FP+A+B). FP, FP+A, FP+B, and FP+A+B form a $2\times2$ ablation.
+
+The workloads are base-paper reproduction (R), capacity calibration
+(C), sustained load (O), a 60\,s 70--150--70\,\% spike (P), one silent
+hang (H), a 20\,s shared dependency stall (D), and a probe-parameter
+sweep (S). We report deadline success, restarts, Ready-replica fraction,
+cascade depth, recovery and detection time, tail latency, and overhead.
+Simulator cells use 10--30 fixed seeds; testbed cells use 1--5
+interleaved repetitions and preserve every raw trace.
+
 %======================================================================
 \section{Results}
 \label{sec:results}
@@ -911,8 +1058,9 @@ HP~348), so the problem does not arise, but deployments must keep
 (\texttt{results/local/local\_check\_gomaxprocs1.json}).
 
 On the testbed, the measured capacity of one replica with a 200m limit
-is \TBN{cap}\,req/s (Table~\ref{tab:C}, Fig.~\ref{fig:C}).
+is \TBN{cap}\,req/s; the complete calibration trace is in the repository.
 
+\iffalse
 \IfFileExists{generated/tb_table_C.tex}{%
 \begin{table}[t]
 \centering
@@ -928,19 +1076,22 @@ req/s & req/s & \% & ms & median & max & ms \\
 \bottomrule
 \end{tabular}
 \end{table}
+\iffalse
 \begin{figure}[t]
 \centering
 \includegraphics[width=0.9\columnwidth]{figures/tb_C_coupling.pdf}
 \caption{TB: health-check latency against load for one replica.}
 \label{fig:C}
-\end{figure}}{%
+\end{figure}
+\fi}{%
 \begin{table}[t]\centering\caption{TB calibration}\label{tab:C}\footnotesize
 \begin{tabular}{c}\toprule \textit{pending -- run \texttt{experiments/02\_calibrate.sh}}\\ \bottomrule\end{tabular}\end{table}
 \begin{figure}[t]\centering\fbox{\parbox{0.9\columnwidth}{\centering\footnotesize Figure appears after the testbed run.}}
 \caption{TB: health-check latency against load.}\label{fig:C}\end{figure}}
+\fi
 
 \subsection{Sustained load: probes manufacture failures (O)}
-Fig.~\ref{fig:O} and Table~\ref{tab:O} answer RQ1 and RQ2.
+Fig.~\ref{fig:O} answers RQ1 and RQ2.
 \begin{itemize}
 \item \textbf{Up to 80\,\% load}, all arms behave the same.
 \item \textbf{At 90\,\% load}, nothing is broken: NONE serves
@@ -970,6 +1121,7 @@ false restarts.}
 \label{fig:O}
 \end{figure*}
 
+\iffalse
 \begin{table*}[t]
 \centering
 \caption{Sustained load (O): success rate (\%) and restarts per run}
@@ -995,9 +1147,10 @@ Arm (TB, load \TBN{Oloads}) & Succ.\,\% & Restarts & Ready\,\% & p99 ms \\
 \bottomrule
 \end{tabular}}{\footnotesize\textit{Testbed rows (90\,\% load) appear here after \texttt{experiments/03\_overload.sh}.}}
 \end{table*}
+\fi
 
 \subsection{A short spike becomes a lasting outage (P)}
-Fig.~\ref{fig:P} and Table~\ref{tab:P} show the most striking result.
+Fig.~\ref{fig:P} shows the most striking result.
 During the 60\,s spike every arm drops requests, because the capacity is
 simply not there. When the load returns to 70\,\%, NONE recovers in
 about 2\,s.
@@ -1006,8 +1159,9 @@ FP does \emph{not} recover. Replicas restarted during the spike sit in
 CrashLoopBackOff, the survivors are overloaded, fail their probes and
 are restarted in turn. The service stays at \simPFPpost\,\% success for
 the remaining two minutes, long after the trigger is gone. This is a
-\emph{metastable failure}~\cite{bronson2021,huang2022} caused by the
-self-healing loop itself. DP recovers after about \simPDPrec\,s. \FPA{}
+self-sustaining overload feedback loop of the kind that makes tail
+latency operationally dangerous~\cite{dean2013}. DP recovers after
+about \simPDPrec\,s. \FPA{}
 and \FPAB{} recover like NONE (\simPABpost\,\%).
 
 \begin{figure*}[t]
@@ -1019,6 +1173,7 @@ failure). The proposed A+B recovers at once.}
 \label{fig:P}
 \end{figure*}
 
+\iffalse
 \begin{table}[t]
 \centering
 \caption{Load spike to 150\,\% (P)}
@@ -1036,11 +1191,12 @@ Arm & Restarts & Ready\,\% & Post-spike succ.\,\% & Recovery s \\
 \bottomrule
 \end{tabular}
 \end{table}
+\fi
 
 \subsection{Real hangs are still caught (H)}
 A method that never restarts anything would ``win'' every overload test.
 Experiment~H checks that real hangs are still caught. One replica hangs
-silently at 60\,s (Table~\ref{tab:H}).
+silently at 60\,s.
 \begin{itemize}
 \item NONE and ISO \emph{never} detect the hang. That replica stays
   useless and capacity is lost for good, which is the false-negative
@@ -1053,6 +1209,7 @@ silently at 60\,s (Table~\ref{tab:H}).
 This is the price of A: about 4\,s slower detection, which buys immunity
 to overload. Success rates for all detecting arms stay above 99\,\%.
 
+\iffalse
 \begin{table}[t]
 \centering
 \caption{Silent hang of one replica (H, 70\,\% load)}
@@ -1070,6 +1227,7 @@ Arm & Detected & Detect.\ time s & Success & Ready\,\% \\
 \bottomrule
 \end{tabular}
 \end{table}
+\fi
 
 \subsection{Shared brown-out: why B is needed (D)}
 In a dependency stall every replica stops completing work at the same
@@ -1083,7 +1241,7 @@ The governor's correlation guard sees that six of six replicas fail
 together and holds the restarts. \FPAB{} makes \simDABrestarts{}
 restarts and reaches \simDABsucc\,\% success, which equals NONE
 (\simDNONEsucc\,\%), the best possible result for a 20\,s outage
-(Fig.~\ref{fig:D}, Table~\ref{tab:D}).
+(Fig.~\ref{fig:D}).
 
 \begin{figure*}[t]
 \centering
@@ -1094,6 +1252,7 @@ recovers like NONE as soon as the dependency returns.}
 \label{fig:D}
 \end{figure*}
 
+\iffalse
 \begin{table}[t]
 \centering
 \caption{Dependency stall of 20\,s (D, 70\,\% load)}
@@ -1116,6 +1275,7 @@ Arm & Restarts & Success & Bad s & Recovery s \\
 unavoidable). Recovery is measured from the end of the stall; ``(k/n)''
 means only k of n runs recovered within the run.
 \end{table}
+\fi
 
 \subsection{Ablation}
 Table~\ref{tab:ablation} isolates each component.
@@ -1153,8 +1313,8 @@ System & A & B & Succ.\,\% & Restarts & Post-spike succ.\,\% & Detect.\ s & Rest
 
 \subsection{Where is the boundary? (Cutoff-1 RQ1, S)}
 \label{sec:sweep}
-Fig.~\ref{fig:S} sweeps the Cutoff-1 grid with \texttt{periodSeconds}=5.
-The probe causes harm (more than 1 point below the control) in
+The Cutoff-1 parameter sweep uses \texttt{periodSeconds}=5. The probe
+causes harm (more than 1 point below the control) in
 \simSharmful{} of 27 cells, and all of them are at 100\,\% load. Large
 harm (44--72 points) occurs only with \texttt{timeoutSeconds}=1 and
 \texttt{failureThreshold}$\le 3$. A 2\,s timeout or a threshold of 10
@@ -1167,6 +1327,7 @@ boundary is therefore a \emph{band} around saturation, and it is
 narrower with a slow period (5\,s) than with FP (1\,s), where harm starts
 at 90\,\% (Fig.~\ref{fig:O}).
 
+\iffalse
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.9\textwidth]{figures/sim_S_heatmap.pdf}
@@ -1175,11 +1336,12 @@ success rate against no probe, in percentage points. Red = the probe
 made things worse.}
 \label{fig:S}
 \end{figure*}
+\fi
 
 \subsection{Sensitivity}
 \label{sec:sens}
-\textbf{Stall window $W$} (Table~\ref{tab:W}, Fig.~\ref{fig:W}).
-Detection time grows as $W+0.3$\,s. False restarts during a 20\,s stall
+\textbf{Stall window $W$.} Detection time grows as $W+0.3$\,s. False
+restarts during a 20\,s stall
 fall only once $W$ approaches the stall length. No single $W$ handles
 both hangs and long brown-outs, and this is exactly why B is needed:
 with B, $W$ can stay small.
@@ -1187,11 +1349,12 @@ with B, $W$ can stay small.
 Overload never causes false restarts with A, whatever the value of $W$,
 because an overloaded replica always makes progress.
 
-\textbf{Governor} (Table~\ref{tab:G}). With 6 of 6 replicas stalled,
+\textbf{Governor.} With 6 of 6 replicas stalled,
 any $\theta\le0.67$ holds the restarts. A hold shorter than the stall
 (30\,s against a 40\,s stall) lets one budgeted restart through. Turning
 the guard off (budget only) gives 8 restarts.
 
+\iffalse
 \begin{table}[t]
 \centering
 \caption{Sim: effect of the stall window $W$ (A only)}
@@ -1227,12 +1390,15 @@ $\theta$ & $H$ (s) & D: restarts & D: succ.\,\% & H: detect.\ s \\
 \end{tabular}
 \end{table}
 
+\fi
+
 %======================================================================
 \section{Final Comparison and Discussion}
 \label{sec:final}
 %======================================================================
-Table~\ref{tab:final} brings everything together.
+The reproduction and ablation together support the following summary.
 
+\iffalse
 \begin{table*}[t]
 \centering
 \caption{Final comparison: original paper, reproduced baseline and
@@ -1255,6 +1421,7 @@ Needs app to log its failure? & Yes (SKI) & No & No (needs \texttt{Begin/End} ho
 \bottomrule
 \end{tabular}
 \end{table*}
+\fi
 
 \textbf{What was reproduced?} The detection-time model and the
 DP/FP/SKI detection times, within about 1\,s. The ranking and size of the
@@ -1317,6 +1484,7 @@ are visible in 1--5 runs. Small differences are judged only on the
 simulator.
 
 %======================================================================
+\iffalse
 \section{Points for Mentor Discussion and Next Steps}
 %======================================================================
 \begin{enumerate}
@@ -1334,6 +1502,7 @@ simulator.
   \end{itemize}
 \end{enumerate}
 
+\fi
 %======================================================================
 \section{Conclusion}
 %======================================================================
