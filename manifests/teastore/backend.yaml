@@ -1,0 +1,173 @@
+# TeaStore 1.4.2 backend (DescartesResearch), revision R3 third application.
+# Lives in its own namespace g18-ts for the whole campaign; each run deploys
+# only the replicated WebUI (manifests/teastore/webui.yaml) in a fresh
+# namespace. Services register under their fully qualified name so the
+# WebUI in another namespace can reach them. The backend gets generous CPU
+# and no CPU limit, so the CPU-limited WebUI is the bottleneck under study.
+apiVersion: v1
+kind: Namespace
+metadata: { name: g18-ts }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: teastore-db, namespace: g18-ts, labels: { app: ts-db } }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: ts-db } }
+  template:
+    metadata: { labels: { app: ts-db } }
+    spec:
+      containers:
+        - name: db
+          image: descartesresearch/teastore-db:1.4.2
+          imagePullPolicy: IfNotPresent
+          ports: [ { containerPort: 3306 } ]
+          resources:
+            requests: { cpu: "500m", memory: 512Mi }
+            limits:   { memory: 1536Mi }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: teastore-db, namespace: g18-ts }
+spec:
+  selector: { app: ts-db }
+  ports: [ { port: 3306, targetPort: 3306 } ]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: teastore-registry, namespace: g18-ts, labels: { app: ts-registry } }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: ts-registry } }
+  template:
+    metadata: { labels: { app: ts-registry } }
+    spec:
+      containers:
+        - name: registry
+          image: descartesresearch/teastore-registry:1.4.2
+          imagePullPolicy: IfNotPresent
+          ports: [ { containerPort: 8080 } ]
+          resources:
+            requests: { cpu: "300m", memory: 768Mi }
+            limits:   { memory: 1536Mi }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: teastore-registry, namespace: g18-ts }
+spec:
+  selector: { app: ts-registry }
+  ports: [ { port: 8080, targetPort: 8080 } ]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: teastore-persistence, namespace: g18-ts, labels: { app: ts-persistence } }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: ts-persistence } }
+  template:
+    metadata: { labels: { app: ts-persistence } }
+    spec:
+      containers:
+        - name: persistence
+          image: descartesresearch/teastore-persistence:1.4.2
+          imagePullPolicy: IfNotPresent
+          ports: [ { containerPort: 8080 } ]
+          resources:
+            requests: { cpu: "1", memory: 768Mi }
+            limits:   { memory: 1536Mi }
+          env:
+            - { name: HOST_NAME, value: "teastore-persistence.g18-ts.svc.cluster.local" }
+            - { name: REGISTRY_HOST, value: "teastore-registry.g18-ts.svc.cluster.local" }
+            - { name: DB_HOST, value: "teastore-db.g18-ts.svc.cluster.local" }
+            - { name: DB_PORT, value: "3306" }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: teastore-persistence, namespace: g18-ts }
+spec:
+  selector: { app: ts-persistence }
+  ports: [ { port: 8080, targetPort: 8080 } ]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: teastore-auth, namespace: g18-ts, labels: { app: ts-auth } }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: ts-auth } }
+  template:
+    metadata: { labels: { app: ts-auth } }
+    spec:
+      containers:
+        - name: auth
+          image: descartesresearch/teastore-auth:1.4.2
+          imagePullPolicy: IfNotPresent
+          ports: [ { containerPort: 8080 } ]
+          resources:
+            requests: { cpu: "300m", memory: 768Mi }
+            limits:   { memory: 1536Mi }
+          env:
+            - { name: HOST_NAME, value: "teastore-auth.g18-ts.svc.cluster.local" }
+            - { name: REGISTRY_HOST, value: "teastore-registry.g18-ts.svc.cluster.local" }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: teastore-auth, namespace: g18-ts }
+spec:
+  selector: { app: ts-auth }
+  ports: [ { port: 8080, targetPort: 8080 } ]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: teastore-image, namespace: g18-ts, labels: { app: ts-image } }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: ts-image } }
+  template:
+    metadata: { labels: { app: ts-image } }
+    spec:
+      containers:
+        - name: image
+          image: descartesresearch/teastore-image:1.4.2
+          imagePullPolicy: IfNotPresent
+          ports: [ { containerPort: 8080 } ]
+          resources:
+            requests: { cpu: "1", memory: 768Mi }
+            limits:   { memory: 1536Mi }
+          env:
+            - { name: HOST_NAME, value: "teastore-image.g18-ts.svc.cluster.local" }
+            - { name: REGISTRY_HOST, value: "teastore-registry.g18-ts.svc.cluster.local" }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: teastore-image, namespace: g18-ts }
+spec:
+  selector: { app: ts-image }
+  ports: [ { port: 8080, targetPort: 8080 } ]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: teastore-recommender, namespace: g18-ts, labels: { app: ts-recommender } }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: ts-recommender } }
+  template:
+    metadata: { labels: { app: ts-recommender } }
+    spec:
+      containers:
+        - name: recommender
+          image: descartesresearch/teastore-recommender:1.4.2
+          imagePullPolicy: IfNotPresent
+          ports: [ { containerPort: 8080 } ]
+          resources:
+            requests: { cpu: "300m", memory: 768Mi }
+            limits:   { memory: 1536Mi }
+          env:
+            - { name: HOST_NAME, value: "teastore-recommender.g18-ts.svc.cluster.local" }
+            - { name: REGISTRY_HOST, value: "teastore-registry.g18-ts.svc.cluster.local" }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: teastore-recommender, namespace: g18-ts }
+spec:
+  selector: { app: ts-recommender }
+  ports: [ { port: 8080, targetPort: 8080 } ]

@@ -349,12 +349,12 @@ def analyze_sut(exp):
             except Exception:
                 pass
         tin = meta.get("t_inject_ms", 0) / 1000.0
-        if exp == "P":
+        if exp in ("P", "P2", "P4"):
             b_end = int(meta["inject_at_s"] + meta.get("burst_len_s", 60))
             r["recovery_s"] = recovery_after(ratio, b_end)
             post = [s for s in secs[:-1] if s["s"] >= b_end]
             r["post_success"] = sum(s["ok"] for s in post) / max(1, sum(s["sent"] for s in post))
-        if exp == "H" and tin > 0:
+        if exp in ("H", "H2", "H4") and tin > 0:
             victim = meta.get("victim", "")
             if meta["arm"] in ("B", "AB"):
                 tt = [t for t, p in gov_restart_times if p == victim and t >= tin - 0.5]
@@ -365,7 +365,7 @@ def analyze_sut(exp):
             starts = sorted({ts_rfc(x["started"]) for s in ts for x in s["det"] if x["name"] == victim and x["started"]})
             later = [t for t in starts if t >= tin]
             r["t_start"] = (later[0] - tin) if later else NAN
-        if exp == "D" and tin > 0:
+        if exp in ("D", "D2", "D4") and tin > 0:
             s_end = int(meta["inject_at_s"] + meta["stall_s"])
             r["recovery_s"] = recovery_after(ratio, s_end)
             before = [s for s in ts if s["t"] <= tin]

@@ -1,0 +1,77 @@
+# Second application: the unmodified SockShop catalogue (Go + MySQL), the
+# same service Roberts et al. used. Variables: NS REPLICAS CPU2 WINDOW_MS
+# LIVENESS (ready-made, indented livenessProbe block or empty).
+#
+# Every arm runs the SAME Pod: the catalogue container plus the pblproxy
+# sidecar (Component A for apps we cannot change). Client traffic always
+# goes through the proxy (Service -> :8081 -> 127.0.0.1:8080), so the data
+# path is identical in every arm; only the liveness mechanism changes.
+#   FP  kubelet probes the app's own /health on :8080 (period 1, timeout 1, f 1)
+#   A   kubelet probes the proxy's /livez on :8081 with the same timing
+#   B   governor probes /health through the proxy, no kubelet liveness
+#   AB  governor probes /livez on the proxy,   no kubelet liveness
+apiVersion: v1
+kind: Namespace
+metadata: { name: ${NS} }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: cat, namespace: ${NS}, labels: { app: cat } }
+spec:
+  replicas: ${REPLICAS}
+  selector: { matchLabels: { app: cat } }
+  template:
+    metadata: { labels: { app: cat } }
+    spec:
+      shareProcessNamespace: true
+      terminationGracePeriodSeconds: 5
+      # The catalogue opens a new MySQL connection for almost every request;
+      # with the default port range the Pod runs out of ephemeral ports
+      # (TIME_WAIT) after ~28k requests and answers 5xx. A wider range (a
+      # "safe" namespaced sysctl) keeps that artefact out of every arm.
+      securityContext:
+        sysctls:
+          - { name: net.ipv4.ip_local_port_range, value: "1024 65000" }
+      containers:
+        - name: catalogue
+          image: weaveworksdemos/catalogue:0.3.5
+          imagePullPolicy: IfNotPresent
+          command: ["/app"]
+          args: ["-port=8080", "-DSN=catalogue_user:default_password@tcp(catalogue-db.g18-db2:3306)/socksdb"]
+          ports: [ { containerPort: 8080 } ]
+          resources:
+            requests: { cpu: "${CPU2}", memory: 64Mi }
+            limits:   { cpu: "${CPU2}", memory: 200Mi }
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+          # Readiness is IDENTICAL in every arm. Only liveness changes.
+          readinessProbe:
+            httpGet: { path: /health, port: 8080 }
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 6
+${LIVENESS}
+        - name: pbl
+          image: g18/tools:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/pblproxy"]
+          env:
+            - { name: LISTEN, value: ":8081" }
+            - { name: UPSTREAM, value: "127.0.0.1:8080" }
+            - { name: LIVENESS_WINDOW_MS, value: "${WINDOW_MS}" }
+            - { name: KILL_MATCH, value: "/app -port" }
+          ports: [ { containerPort: 8081 } ]
+          resources:
+            requests: { cpu: 100m, memory: 16Mi }
+            limits:   { cpu: 200m, memory: 64Mi }
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+---
+apiVersion: v1
+kind: Service
+metadata: { name: cat, namespace: ${NS} }
+spec:
+  selector: { app: cat }
+  ports: [ { port: 80, targetPort: 8081 } ]

@@ -28,6 +28,9 @@ liveness_block() {
     ISO)  path=/livez-naive; period=1; timeout=1; thr=1 ;;
     A)    path=/livez;       period=1; timeout=1; thr=1 ;;
     SWEEP) path=/healthz;    period=${PROBE_P}; timeout=${PROBE_T}; thr=${PROBE_F} ;;
+    # revision R2: practical alternatives
+    FPH)   path=/healthz;    period=1; timeout=1; thr=1 ;;   # FP + HPA
+    TUNED) path=/healthz;    period=5; timeout=5; thr=3 ;;   # timeout above deadline
     *) die "unknown arm $1" ;;
   esac
   cat <<EOF
@@ -46,6 +49,9 @@ deploy_sut() {
   export NS=$ns LIVENESS="$(liveness_block "$arm")"
   export REPLICAS WORKERS WORK_UNITS WINDOW_MS CPU
   render manifests/overload/sut.yaml | kubectl apply -f - >/dev/null
+  if [[ $arm == FPH ]]; then
+    render manifests/overload/hpa.yaml | kubectl apply -f - >/dev/null
+  fi
   if [[ $arm == B || $arm == AB ]]; then
     export PROBE_PATH=/healthz
     [[ $arm == AB ]] && PROBE_PATH=/livez
@@ -126,6 +132,10 @@ collect() {
   fi
 }
 
+# cgsnap NS SELECTOR OUTFILE LABEL -> pod-level CPU throttling counters (R3);
+# never fails the run
+cgsnap() { python3 experiments/cgsnap.py "$@" >/dev/null 2>&1 || true; }
+
 # delete_ns NS
 delete_ns() { kubectl delete ns "$1" --wait=true --timeout=180s >/dev/null 2>&1 || true; }
 
@@ -191,6 +201,7 @@ run_sut_case() {
   start_loadgen "$ns" loadgen
   local t0 t_inj=0 victim=""
   t0=$(wait_load_start "$ns" loadgen)
+  cgsnap "$ns" app=sut "$dir/throttle.json" start
 
   if [[ $sc == P ]]; then
     t_inj=$(( t0 + INJECT_AT_S * 1000 ))
@@ -211,6 +222,7 @@ run_sut_case() {
   fi
 
   wait_loadgen_done "$ns" loadgen "$LOAD_DURATION_S"
+  cgsnap "$ns" app=sut "$dir/throttle.json" end
   sleep 2
   stop_sampler
   kubectl -n "$ns" logs loadgen > "$dir/loadgen.log" 2>&1 || true

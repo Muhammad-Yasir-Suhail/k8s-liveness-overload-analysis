@@ -1,0 +1,27 @@
+# Revision R3: CPU-throttling counters. One read-only reader per node mounts
+# the node's cgroup tree; experiments/cgsnap.py reads each pod's POD-level
+# cpu.stat through it. The pod cgroup survives container restarts, so its
+# counters cover the whole run even when the liveness probe restarts the
+# container (a container-level cgroup would be reset at every restart).
+apiVersion: v1
+kind: Namespace
+metadata: { name: g18-sys }
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: { name: cgreader, namespace: g18-sys, labels: { app: cgreader } }
+spec:
+  selector: { matchLabels: { app: cgreader } }
+  template:
+    metadata: { labels: { app: cgreader } }
+    spec:
+      tolerations: [ { operator: Exists } ]
+      containers:
+        - name: r
+          image: alpine:3.19
+          command: ["sleep", "infinity"]
+          volumeMounts: [ { name: cg, mountPath: /host-cg, readOnly: true } ]
+          resources:
+            requests: { cpu: 5m, memory: 8Mi }
+            limits:   { cpu: 100m, memory: 32Mi }
+      volumes: [ { name: cg, hostPath: { path: /sys/fs/cgroup } } ]

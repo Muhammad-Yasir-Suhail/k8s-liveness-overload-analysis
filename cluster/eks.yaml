@@ -1,0 +1,32 @@
+# Real two-node Amazon EKS cluster for the R3 runs (spike, hang, stall).
+# The account is on the AWS Free plan: only free-tier instance types and
+# 5 vCPUs, so the cluster has two m7i-flex.large nodes (2 vCPU, 8 GiB).
+# One node (role=sut) carries only the six replicas of the service under
+# test; the other (role=aux) carries the load generator, the dependency
+# and the governor, so client and server never share a machine.
+# Public subnets, no NAT gateway (cost). Create: eksctl create cluster -f cluster/eks.yaml
+apiVersion: eksctl.io/v1alpha5
+kind: ClusterConfig
+metadata:
+  name: g18-eks
+  region: us-east-1
+  tags: { project: g18-research }
+vpc:
+  nat: { gateway: Disable }
+managedNodeGroups:
+  - name: sut
+    instanceType: m7i-flex.large
+    desiredCapacity: 1
+    minSize: 1
+    maxSize: 1
+    volumeSize: 20
+    privateNetworking: false
+    labels: { role: sut }
+  - name: aux
+    instanceType: m7i-flex.large
+    desiredCapacity: 1
+    minSize: 1
+    maxSize: 1
+    volumeSize: 20
+    privateNetworking: false
+    labels: { role: aux }
