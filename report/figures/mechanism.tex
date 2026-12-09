@@ -1,0 +1,43 @@
+% =====================================================================
+%  mechanism.tex -- proposed mechanism inside one replica (EDITABLE SOURCE)
+%  Single-column layout, used by main.tex via \input{figures/mechanism.tex}.
+%  Top: callers (clients, kubelet). Middle: one replica. Bottom: governor.
+%  Positions are (x,y) in cm.
+% =====================================================================
+\begin{tikzpicture}[
+  font=\scriptsize, >=Stealth,
+  box/.style={draw, rounded corners=2pt, align=center, inner sep=3pt},
+  pool/.style={draw, fill=orange!10, rounded corners=2pt, minimum height=0.5cm},
+  comp/.style={draw, very thick, fill=blue!7, rounded corners=2pt, align=center, inner sep=3pt},
+  compb/.style={draw, very thick, fill=teal!10, rounded corners=2pt, align=center, inner sep=3pt}]
+
+% ---------------- replica ------------------------------------------------
+\node[box, minimum width=5.6cm, minimum height=3.4cm] (rep) at (0,0) {};
+\node[anchor=south west, inner sep=2pt] at (rep.south west) {\textbf{Replica $i$} (CPU 200m)};
+\node[box, fill=white] (work) at (-2.0,0.95) {\texttt{/work}};
+\node[box, fill=white] (hz) at (-0.75,0.95) {\texttt{/healthz}};
+\node[pool, minimum width=2.1cm] (q) at (-1.35,-0.15) {FIFO queue};
+\node[pool, fill=orange!25, minimum width=1.2cm] (w) at (0.95,-0.15) {4 workers};
+\node[comp] (tr) at (0.95,-1.05) {progress tracker};
+\node[comp] (lz) at (2.1,0.95) {\texttt{/livez}\\(A)};
+\draw[->] (work.south) -- (work.south |- q.north);
+\draw[->] (hz.south) -- (hz.south |- q.north);
+\draw[->] (q) -- (w);
+\draw[->, densely dashed] (w) -- node[right, font=\tiny]{done} (tr);
+\draw[->, densely dashed] (tr.east) -| (lz.south);
+
+% ---------------- callers ------------------------------------------------
+\node[box, fill=gray!8] (cl) at (-2.0,2.75) {clients via\\Service};
+\node[box, fill=gray!8] (kl) at (1.1,2.75) {kubelet\\liveness probe};
+\draw[->] (cl.south) -- (work.north);
+\draw[->, thick, orange!80!black] (kl.south west) -- node[left, font=\tiny, pos=0.35]{baseline FP} (hz.north);
+\draw[->, thick, blue!70!black] (kl.south east) -- node[right, font=\tiny, pos=0.35]{FP+A} (lz.north);
+
+% ---------------- governor -----------------------------------------------
+\node[compb] (gov) at (-0.6,-3.25) {\textbf{Restart governor (B)}\\
+  1. check all replicas\\2. correlated? $\Rightarrow$ hold\\3. restart budget\\4. futility back-off};
+\node[box, fill=white, minimum width=1.6cm] (others) at (-0.6,-5.15) {replicas $1..N$};
+\draw[->, thick, teal!60!black] (gov.east) -- (3.35,-3.25) |- node[pos=0.75, above, font=\tiny]{poll} (lz.east);
+\draw[->, thick, teal!60!black] (gov.south) -- (others.north);
+\draw[->, thick, red!60!black] (gov.south east) to[bend left=35] node[right, font=\tiny]{\texttt{/admin/exit}} (others.east);
+\end{tikzpicture}

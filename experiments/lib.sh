@@ -18,21 +18,34 @@ render() { python3 experiments/render.py "$1"; }
 #   ISO   FP timing, isolated always-200 endpoint (/livez-naive)
 #   A     FP timing, progress-based endpoint (/livez)            (COMPONENT A)
 #   B,AB  no kubelet liveness: the governor decides              (COMPONENT B)
+#   KDEF  Kubernetes defaults:       period 10, timeout 1, threshold 3
+#   PROD  typical production:        period 10, timeout 3, threshold 3 (+ startupProbe)
+#   TUNED timeout > 2s deadline:     period 5,  timeout 5, threshold 3
 #   SWEEP uses PROBE_T / PROBE_F / PROBE_P from the environment
 liveness_block() {
-  local path period timeout thr
+  local path period timeout thr startup=0
   case "$1" in
     NONE|B|AB) return 0 ;;
-    DP)   path=/healthz;     period=3; timeout=1; thr=3 ;;
-    FP)   path=/healthz;     period=1; timeout=1; thr=1 ;;
-    ISO)  path=/livez-naive; period=1; timeout=1; thr=1 ;;
-    A)    path=/livez;       period=1; timeout=1; thr=1 ;;
-    SWEEP) path=/healthz;    period=${PROBE_P}; timeout=${PROBE_T}; thr=${PROBE_F} ;;
+    DP)    path=/healthz;     period=3;  timeout=1; thr=3 ;;
+    FP)    path=/healthz;     period=1;  timeout=1; thr=1 ;;
+    ISO)   path=/livez-naive; period=1;  timeout=1; thr=1 ;;
+    A)     path=/livez;       period=1;  timeout=1; thr=1 ;;
+    KDEF)  path=/healthz;     period=10; timeout=1; thr=3 ;;
+    PROD)  path=/healthz;     period=10; timeout=3; thr=3; startup=1 ;;
+    TUNED) path=/healthz;     period=5;  timeout=5; thr=3 ;;
+    SWEEP) path=/healthz;     period=${PROBE_P}; timeout=${PROBE_T}; thr=${PROBE_F} ;;
     # revision R2: practical alternatives
-    FPH)   path=/healthz;    period=1; timeout=1; thr=1 ;;   # FP + HPA
-    TUNED) path=/healthz;    period=5; timeout=5; thr=3 ;;   # timeout above deadline
+    FPH)   path=/healthz;     period=1;  timeout=1; thr=1 ;;   # FP + HPA
     *) die "unknown arm $1" ;;
   esac
+  if [[ $startup -eq 1 ]]; then
+    cat <<EOF
+          startupProbe:
+            httpGet: { path: /healthz, port: 8080 }
+            periodSeconds: 2
+            failureThreshold: 30
+EOF
+  fi
   cat <<EOF
           livenessProbe:
             httpGet: { path: ${path}, port: 8080 }
@@ -43,12 +56,12 @@ liveness_block() {
 EOF
 }
 
-# deploy_sut NS ARM   -> deploys dep + sut (+ governor for B/AB) and waits
+# deploy_sut NS ARM [MANIFEST]  -> deploys dep + sut (+ governor for B/AB) and waits
 deploy_sut() {
-  local ns=$1 arm=$2
+  local ns=$1 arm=$2 manifest=${3:-manifests/overload/sut.yaml}
   export NS=$ns LIVENESS="$(liveness_block "$arm")"
   export REPLICAS WORKERS WORK_UNITS WINDOW_MS CPU
-  render manifests/overload/sut.yaml | kubectl apply -f - >/dev/null
+  render "$manifest" | kubectl apply -f - >/dev/null
   if [[ $arm == FPH ]]; then
     render manifests/overload/hpa.yaml | kubectl apply -f - >/dev/null
   fi
@@ -60,6 +73,9 @@ deploy_sut() {
   fi
   kubectl -n "$ns" rollout status deploy/dep --timeout=180s >/dev/null
   kubectl -n "$ns" rollout status deploy/sut --timeout=300s >/dev/null
+  if [[ "$manifest" == *sut_x.yaml ]]; then
+    kubectl -n "$ns" rollout status deploy/sut-slow --timeout=300s >/dev/null
+  fi
   if [[ $arm == B || $arm == AB ]]; then
     kubectl -n "$ns" rollout status deploy/governor --timeout=120s >/dev/null
   fi
@@ -176,7 +192,7 @@ run_sut_case() {
   local sc=$1 arm=$2 load=$3 rep=$4 out=$5
   local id="${sc}_${arm}_l${load}_r${rep}"
   [[ $sc == S ]] && id="S_t${PROBE_T}_f${PROBE_F}_p${PROBE_P}_l${load}_r${rep}"
-  local dir="$out/$id"
+  local dir="${RUN_DIR:-$out/$id}"
   if [[ -f "$dir/meta.json" ]]; then log "    $id exists, skipping"; return 0; fi
   mkdir -p "$dir"
   local ns="g18-$(echo "$id" | tr 'A-Z_' 'a-z-')"
@@ -185,7 +201,9 @@ run_sut_case() {
   rate=$(python3 -c "print(round($REPLICAS*$cap*$load/100.0, 1))")
   log "    $id  rate=${rate}/s  ns=$ns"
   delete_ns "$ns"
-  deploy_sut "$ns" "$arm"
+  local manifest=manifests/overload/sut.yaml
+  [[ $sc == X ]] && manifest=manifests/overload/sut_x.yaml
+  deploy_sut "$ns" "$arm" "$manifest"
   sleep "$SETTLE_S"
 
   start_sampler "$ns" app=sut sut "$dir/timeseries.csv"

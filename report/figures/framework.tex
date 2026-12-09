@@ -1,0 +1,66 @@
+% =====================================================================
+%  framework.tex -- research framework diagram (EDITABLE SOURCE)
+%  Single-column layout. Used by main.tex via \input{figures/framework.tex}
+%  inside a one-column figure. An equivalent draw.io version is in
+%  figures/framework.drawio (open with https://app.diagrams.net).
+%
+%  Layout: stages 1-5 run down the left column, stages 6-10 run up the
+%  right column. Positions are (x,y) in cm; edit the text inside \node{}.
+% =====================================================================
+\begin{tikzpicture}[
+  font=\scriptsize, >=Stealth,
+  stage/.style={draw, rounded corners=2pt, align=left, text width=3.6cm,
+                inner sep=2.5pt, minimum height=1.75cm, anchor=north west,
+                execute at begin node={\hyphenpenalty=10000\exhyphenpenalty=10000}},
+  flow/.style={->, thick, black!70},
+  fb/.style={->, thick, densely dashed, black!55},
+  in1/.style={stage, fill=gray!8},
+  in2/.style={stage, fill=orange!8},
+  in3/.style={stage, fill=blue!6},
+  in4/.style={stage, fill=teal!8}]
+
+% ---------------- left column: stages 1-5 (top to bottom) ----------------
+\node[in1] (s1) at (0,0) {{\bfseries 1. Reproduce base study}\\
+  DP, FP, SKI on one \texttt{catalogue} pod; SKI rebuilt on stock K8s\\
+  \textit{Out:} validated simulator and testbed};
+\node[in1] (s2) at (0,-2.05) {{\bfseries 2. Gap analysis}\\
+  G1 one pod hides cascades; G2 slow treated as dead; G3 no cross-replica view\\
+  \textit{Out:} RQ1--RQ3, definitions};
+\node[in2] (s3) at (0,-4.1) {{\bfseries 3. Controlled design}\\
+  \textit{Vary:} liveness arm, load, timeout, threshold, $N$\\
+  \textit{Fix:} image, $N{=}6$, 200m CPU, readiness, schedule};
+\node[in2] (s4) at (0,-6.15) {{\bfseries 4. Calibration (C)}\\
+  step test on one replica; $c$ = max goodput, $C=Nc$, $\lambda=\ell C$; open Poisson, 2\,s deadline};
+\node[in2] (s5) at (0,-8.2) {{\bfseries 5. Run instruments}\\
+  simulator: 30 seeds per cell\\
+  kind testbed, K8s 1.27.13: 2--10 runs\\
+  scenarios O, P, H, D, S};
+
+% ---------------- right column: stages 6-10 (bottom to top) --------------
+\node[in3] (s6) at (4.75,-8.2) {{\bfseries 6. Collect traces}\\
+  probe outcome and latency, restarts, events, Ready state (1\,Hz), per-replica load, client success};
+\node[in3] (s7) at (4.75,-6.15) {{\bfseries 7. Classify and measure}\\
+  $A_{\mathrm{req}}$, $A_{\mathrm{ready}}$, $A_{\mathrm{slo}}$; primary, propagated, common-cause restarts; cascade; loop};
+\node[in3] (s8) at (4.75,-4.1) {{\bfseries 8. Statistics}\\
+  bootstrap 95\,\% CI; Mann--Whitney U vs.\ NONE (Holm); Cliff's $\delta$; Wilson CI; verdict};
+\node[in4] (s9) at (4.75,-2.05) {{\bfseries 9. Proposed method}\\
+  A: progress-based liveness\\
+  B: cluster-aware restart governor};
+\node[in4] (s10) at (4.75,0) {{\bfseries 10. Ablation, answers}\\
+  $2{\times}2$: FP, FP+A, FP+B, FP+A+B\\
+  RQ1 probabilistic boundary; RQ2 slow vs.\ dead; RQ3 shared causes};
+
+% ---------------- arrows -------------------------------------------------
+\draw[flow] (s1.south) -- (s2.north);
+\draw[flow] (s2.south) -- (s3.north);
+\draw[flow] (s3.south) -- (s4.north);
+\draw[flow] (s4.south) -- (s5.north);
+\draw[flow] (s5.east) -- (s6.west);
+\draw[flow] (s6.north) -- (s7.south);
+\draw[flow] (s7.north) -- (s8.south);
+\draw[flow] (s8.north) -- (s9.south);
+\draw[flow] (s9.north) -- (s10.south);
+% the proposed method is evaluated through the same pipeline (stages 5-8)
+\draw[fb] (s9.west) -- ++(-0.42,0) |- ([yshift=5mm]s5.east);
+\node[font=\tiny, rotate=90, fill=white, inner sep=1pt] at (4.33,-5.35) {A, B, A+B re-run stages 5--8};
+\end{tikzpicture}

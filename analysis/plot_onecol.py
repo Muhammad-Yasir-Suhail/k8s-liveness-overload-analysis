@@ -24,10 +24,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RES = os.path.join(ROOT, "results", "sim")
 FIG = os.path.join(ROOT, "report", "figures")
 
-SHORT = {"NONE": "NONE", "DP": "DP", "FP": "FP", "ISO": "ISO", "A": "FP+A", "B": "FP+B", "AB": "FP+A+B"}
+SHORT = {"NONE": "NONE", "DP": "DP", "KDEF": "KDEF", "TUNED": "TUNED", "FP": "FP", "ISO": "ISO", "A": "FP+A", "B": "FP+B", "AB": "FP+A+B"}
 COLOR = {"FP": "#eb6834", "A": "#2a78d6", "B": "#eda100", "AB": "#1baf7a",
-         "DP": "#e87ba4", "ISO": "#4a3aa7", "NONE": "#52514e"}
-MARK = {"NONE": "o", "DP": "v", "FP": "s", "ISO": "x", "A": "^", "B": "D", "AB": "P"}
+         "DP": "#e87ba4", "KDEF": "#8c564b", "TUNED": "#9467bd",
+         "ISO": "#4a3aa7", "NONE": "#52514e"}
+MARK = {"NONE": "o", "DP": "v", "KDEF": "<", "TUNED": "*", "FP": "s", "ISO": "x", "A": "^", "B": "D", "AB": "P"}
 W = 3.45
 
 plt.rcParams.update({
@@ -43,13 +44,13 @@ def o_figure():
     rows = list(csv.DictReader(open(os.path.join(RES, "O.csv"))))
     loads = [50, 60, 70, 80, 90, 100, 110, 120, 150]
     fig, axs = plt.subplots(2, 1, figsize=(W, 3.9), sharex=True)
-    for arm in ["NONE", "DP", "FP", "B", "A", "AB"]:
+    for arm in ["NONE", "KDEF", "TUNED", "DP", "FP", "B", "A", "AB"]:
         ys, ys2 = [], []
         for ld in loads:
             rr = [r for r in rows if r["arm"] == arm and json.loads(r["_kw"])["load_pct"] == ld]
             ys.append(st.mean(float(r["success_rate"]) * 100 for r in rr))
             ys2.append(st.mean(float(r["restarts"]) for r in rr))
-        ls = "--" if arm == "AB" else "-"
+        ls = "--" if arm == "AB" else (":" if arm == "TUNED" else "-")
         axs[0].plot(loads, ys, color=COLOR[arm], marker=MARK[arm], ls=ls, label=SHORT[arm])
         axs[1].plot(loads, ys2, color=COLOR[arm], marker=MARK[arm], ls=ls, label=SHORT[arm])
     axs[0].set_ylabel("successful requests (%)")

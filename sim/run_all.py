@@ -34,15 +34,20 @@ GEN = os.path.join(ROOT, "report", "generated")
 for d in (RES, FIG, GEN):
     os.makedirs(d, exist_ok=True)
 
-ARMS = ["NONE", "DP", "FP", "ISO", "A", "B", "AB"]
+ARMS = ["NONE", "DP", "KDEF", "PROD", "TUNED", "FP", "ISO", "A", "B", "AB"]
 LABEL = {"NONE": "No liveness (control)", "DP": "DP (default probes)",
+         "KDEF": "KDEF (K8s defaults)", "PROD": "PROD (typical prod.)",
+         "TUNED": "TUNED (timeout > deadline)",
          "FP": "FP (fast probes, baseline)", "ISO": "Isolated naive check",
          "A": "+A progress liveness", "B": "+B restart governor", "AB": "+A+B (proposed)"}
-SHORT = {"NONE": "NONE", "DP": "DP", "FP": "FP", "ISO": "ISO", "A": "FP+A", "B": "FP+B", "AB": "FP+A+B"}
+SHORT = {"NONE": "NONE", "DP": "DP", "KDEF": "KDEF", "PROD": "PROD", "TUNED": "TUNED",
+         "FP": "FP", "ISO": "ISO", "A": "FP+A", "B": "FP+B", "AB": "FP+A+B"}
 # validated reference palette (dataviz skill), fixed per arm, control in neutral ink
 COLOR = {"FP": "#eb6834", "A": "#2a78d6", "B": "#eda100", "AB": "#1baf7a",
-         "DP": "#e87ba4", "ISO": "#4a3aa7", "NONE": "#52514e"}
-MARK = {"NONE": "o", "DP": "v", "FP": "s", "ISO": "x", "A": "^", "B": "D", "AB": "P"}
+         "DP": "#e87ba4", "KDEF": "#8c564b", "PROD": "#17becf", "TUNED": "#9467bd",
+         "ISO": "#4a3aa7", "NONE": "#52514e"}
+MARK = {"NONE": "o", "DP": "v", "KDEF": "<", "PROD": ">", "TUNED": "*",
+        "FP": "s", "ISO": "x", "A": "^", "B": "D", "AB": "P"}
 
 plt.rcParams.update({
     "font.size": 9, "axes.spines.top": False, "axes.spines.right": False,
@@ -166,9 +171,9 @@ def main():
     print("[O] sustained load, no faults")
     loads = [50, 60, 70, 80, 90, 100, 110, 120, 150]
     O = run([("O", dict(scenario="O", arm=arm, load_pct=l, seed=s))
-             for l in loads for arm in ARMS for s in seeds(10)], "O")
+             for l in loads for arm in ARMS for s in seeds(30)], "O")
     fig, axs = plt.subplots(1, 2, figsize=(7.0, 2.4))
-    for arm in ["NONE", "DP", "FP", "B", "A", "AB"]:
+    for arm in ["NONE", "KDEF", "PROD", "TUNED", "FP", "B", "A", "AB"]:
         ys = [mean([r["success_rate"] * 100 for r in O
                     if r["arm"] == arm and json.loads(r["_kw"])["load_pct"] == l]) for l in loads]
         ys2 = [mean([r["restarts"] for r in O if r["arm"] == arm and json.loads(r["_kw"])["load_pct"] == l]) for l in loads]
@@ -207,13 +212,13 @@ def main():
     macro(M, "simOhundredBrestarts", ocell("B", 100, "restarts", 1, 1))
     macro(M, "simOhundredBsucc", ocell("B", 100, "success_rate", 100, 1))
     macro(M, "simOhundredABsucc", ocell("AB", 100, "success_rate", 100, 1))
-    macro(M, "simOseeds", len(seeds(10)))
+    macro(M, "simOseeds", len(seeds(30)))
 
     # ------------------------------------------------------------------ P
     print("[P] load spike")
     peaks = [120, 150, 200]
     P = run([("P", dict(scenario="P", arm=arm, load_pct=70, burst_pct=pk, seed=s))
-             for pk in peaks for arm in ARMS for s in seeds(10)], "P", keep_series=False)
+             for pk in peaks for arm in ARMS for s in seeds(30)], "P", keep_series=False)
 
     def pcell(arm, pk, key, scale=1.0, d=1, agg=mean):
         rr = [r for r in P if r["arm"] == arm and json.loads(r["_kw"])["burst_pct"] == pk]
@@ -255,7 +260,7 @@ def main():
 
     # ------------------------------------------------------------------ H
     print("[H] silent hang of one replica")
-    H = run([("H", dict(scenario="H", arm=arm, load_pct=70, seed=s)) for arm in ARMS for s in seeds(20)], "H")
+    H = run([("H", dict(scenario="H", arm=arm, load_pct=70, seed=s)) for arm in ARMS for s in seeds(30)], "H")
     with open(os.path.join(GEN, "sim_table_H.tex"), "w") as T:
         for arm in ARMS:
             rr = pick(H, arm=arm)
@@ -270,7 +275,7 @@ def main():
 
     # ------------------------------------------------------------------ D
     print("[D] dependency stall")
-    D = run([("D", dict(scenario="D", arm=arm, load_pct=70, seed=s)) for arm in ARMS for s in seeds(20)], "D",
+    D = run([("D", dict(scenario="D", arm=arm, load_pct=70, seed=s)) for arm in ARMS for s in seeds(30)], "D",
             keep_series=True)
     with open(os.path.join(GEN, "sim_table_D.tex"), "w") as T:
         for arm in ARMS:

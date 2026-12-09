@@ -1,0 +1,107 @@
+# Partial-slowdown scenario X (Step 1.3).
+# Splits the 6-replica SUT into two Deployments with identical pod labels
+# (app: sut) so both the Service and the governor see all 6 replicas:
+#   - sut:      4 replicas at 200m CPU
+#   - sut-slow: 2 replicas at 100m CPU
+# Rendered by experiments/lib.sh when SCEN=X.
+apiVersion: v1
+kind: Namespace
+metadata: { name: ${NS} }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: dep, namespace: ${NS}, labels: { app: dep } }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: dep } }
+  template:
+    metadata: { labels: { app: dep } }
+    spec:
+      containers:
+        - name: dep
+          image: g18/tools:latest
+          imagePullPolicy: IfNotPresent
+          env: [ { name: ROLE, value: dep } ]
+          ports: [ { containerPort: 8080 } ]
+          resources:
+            requests: { cpu: 50m, memory: 16Mi }
+            limits:   { cpu: 500m, memory: 64Mi }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8080 }
+            periodSeconds: 2
+---
+apiVersion: v1
+kind: Service
+metadata: { name: dep, namespace: ${NS} }
+spec:
+  selector: { app: dep }
+  ports: [ { port: 8080, targetPort: 8080 } ]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: sut, namespace: ${NS}, labels: { app: sut } }
+spec:
+  replicas: 4
+  selector: { matchLabels: { app: sut, tier: fast } }
+  template:
+    metadata: { labels: { app: sut, tier: fast } }
+    spec:
+      terminationGracePeriodSeconds: 5
+      containers:
+        - name: sut
+          image: g18/tools:latest
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: ROLE, value: sut }
+            - { name: WORKERS, value: "${WORKERS}" }
+            - { name: WORK_UNITS, value: "${WORK_UNITS}" }
+            - { name: LIVENESS_WINDOW_MS, value: "${WINDOW_MS}" }
+            - { name: DEP_URL, value: "http://dep:8080/dep" }
+          ports: [ { containerPort: 8080 } ]
+          resources:
+            requests: { cpu: "200m", memory: 32Mi }
+            limits:   { cpu: "200m", memory: 128Mi }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8080 }
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 6
+${LIVENESS}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: sut-slow, namespace: ${NS}, labels: { app: sut } }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: sut, tier: slow } }
+  template:
+    metadata: { labels: { app: sut, tier: slow } }
+    spec:
+      terminationGracePeriodSeconds: 5
+      containers:
+        - name: sut
+          image: g18/tools:latest
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: ROLE, value: sut }
+            - { name: WORKERS, value: "${WORKERS}" }
+            - { name: WORK_UNITS, value: "${WORK_UNITS}" }
+            - { name: LIVENESS_WINDOW_MS, value: "${WINDOW_MS}" }
+            - { name: DEP_URL, value: "http://dep:8080/dep" }
+          ports: [ { containerPort: 8080 } ]
+          resources:
+            requests: { cpu: "100m", memory: 32Mi }
+            limits:   { cpu: "100m", memory: 128Mi }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8080 }
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 6
+${LIVENESS}
+---
+apiVersion: v1
+kind: Service
+metadata: { name: sut, namespace: ${NS} }
+spec:
+  selector: { app: sut }
+  ports: [ { port: 80, targetPort: 8080 } ]

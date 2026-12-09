@@ -23,19 +23,20 @@ mkdir -p "$OUT"
 export CPU4 WINDOW_MS
 
 liveness4() {
-  local path port
+  local path port period=1 timeout=1 thr=1
   case "$1" in
     NONE|B|AB) return 0 ;;
-    FP) path=/tools.descartes.teastore.webui/; port=8080 ;;
-    A)  path=/livez; port=8081 ;;
+    FP)   path=/tools.descartes.teastore.webui/; port=8080 ;;
+    KDEF) path=/tools.descartes.teastore.webui/; port=8080; period=10; timeout=1; thr=3 ;;
+    A)    path=/livez; port=8081 ;;
     *) die "unknown arm $1" ;;
   esac
   cat <<EOF
           livenessProbe:
             httpGet: { path: ${path}, port: ${port} }
-            periodSeconds: 1
-            timeoutSeconds: 1
-            failureThreshold: 1
+            periodSeconds: ${period}
+            timeoutSeconds: ${timeout}
+            failureThreshold: ${thr}
 EOF
 }
 
@@ -235,9 +236,14 @@ case "${1:-run}" in
     warm_backend
     log "teastore capacity per replica: $(capacity4) req/s, replicas: $REPLICAS"
     for rep in $(seq 1 "$TS_REPEATS"); do
+      arms="$TS_ARMS"
+      if [[ -n ${TS_SHUFFLE_SEED:-} ]]; then   # interleaved, seeded arm order per repetition
+        arms=$(python3 -c 'import random,sys; a=sys.argv[1].split(); random.Random(int(sys.argv[2])+int(sys.argv[3])).shuffle(a); print(" ".join(a))' "$TS_ARMS" "$TS_SHUFFLE_SEED" "$rep")
+        log "  repetition $rep arm order: $arms"
+      fi
       for sc in $TS_SCEN; do
-        case $sc in O4) l=90 ;; *) l=70 ;; esac
-        for arm in $TS_ARMS; do
+        case $sc in O4) l=${TS_O_LOAD:-90} ;; *) l=70 ;; esac
+        for arm in $arms; do
           ( set -e; run_ts_case "$sc" "$arm" "$l" "$rep" ) || log "    case $sc $arm r$rep FAILED"
           resume_ts_db
         done

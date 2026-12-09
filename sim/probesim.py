@@ -48,6 +48,7 @@ class Probe:
     threshold: int
     initial_delay: float
     result_delay: float = 0.0   # kubelet processing / reporting latency
+    startup: bool = False       # hold liveness until app first answers
 
 
 @dataclass
@@ -671,7 +672,8 @@ class Sim:
         spec = self.cfg.liveness
         self.at(now + spec.period, self.live_tick, r)
         if (r.container != "running" or r.live_hold or r.live_busy
-                or now - r.started < spec.initial_delay):
+                or now - r.started < spec.initial_delay
+                or (spec.startup and not r.app)):
             return
         r.live_busy = True
         gen = r.gen
@@ -866,6 +868,12 @@ def sut_cfg(scenario, arm, load_pct=100, seed=1, n=6, cap_per_replica=20.0,
         live = Probe("healthz", 3, 1, 3, 5)
     elif arm == "FP":
         live = Probe("healthz", 1, 1, 1, 5)
+    elif arm == "KDEF":
+        live = Probe("healthz", 10, 1, 3, 5)
+    elif arm == "PROD":
+        live = Probe("healthz", 10, 3, 3, 5, startup=True)
+    elif arm == "TUNED":
+        live = Probe("healthz", 5, 5, 3, 5)
     elif arm == "ISO":
         live = Probe("naive", 1, 1, 1, 5)
     elif arm == "A":
