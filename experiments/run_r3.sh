@@ -111,6 +111,12 @@ print(' '.join(arms))
         msg="$(date -Iseconds) INVALID session=$SESSION scen=$sc load=$load arm=$arm rep=$rep rc=$rc"
         log "  $msg"
         echo "$msg" >> "$INVALID_LOG"
+        # a failed run may leave its namespace behind and block the next runs'
+        # pods (seen on EKS after an API timeout): remove every run namespace
+        for leak in $(kubectl get ns -o name 2>/dev/null | cut -d/ -f2 | grep '^g18-' | grep -v -E '^g18-(sys|ts)$'); do
+          log "  cleanup: deleting leftover namespace $leak"
+          kubectl delete ns "$leak" --wait=true --timeout=180s >/dev/null 2>&1 || true
+        done
       fi
     done
   done

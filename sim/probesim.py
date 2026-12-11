@@ -64,6 +64,8 @@ class GovCfg:
     futile: float = 30.0
     grace: float = 10.0
     inflight_max: float = 120.0
+    efficacy: bool = False       # R1 extension: release a correlated hold once a
+    eff_ok: float = 10.0         # restarted replica has stayed healthy this long
 
 
 @dataclass
@@ -106,6 +108,7 @@ class Cfg:
     # faults
     inject_at: float = 60.0
     stall: float = 20.0
+    hang_k: int = 1              # H: number of replicas that hang at once
 
 
 # ---------------------------------------------------------------------------
@@ -410,6 +413,7 @@ class Governor:
         self.healthy = {}
         self.gens = {}
         self.held_ticks = 0
+        self.fixable = False
 
     def decide(self, now, pods):
         g = self.g
@@ -433,10 +437,20 @@ class Governor:
                     del self.recovered[name]
         if not suspects:
             self.hold_start = None
+            self.fixable = False
+            self.episode = None
             return [], False
+        if getattr(self, "episode", None) is None:
+            self.episode = now               # first suspect of this episode
+        if g.efficacy and not self.fixable:
+            names = {nm for nm, _ in suspects}
+            for nm, t in self.recovered.items():
+                if t >= self.episode and nm not in names and now - t >= g.eff_ok:
+                    self.fixable = True      # a restart fixed this cause
+                    break
         frac = len(suspects) / n
         expired = False
-        if frac >= g.corr_frac and len(suspects) >= 2:
+        if frac >= g.corr_frac and len(suspects) >= 2 and not self.fixable:
             if self.hold_start is None:
                 self.hold_start = now
             if now - self.hold_start < self.hold_len:
@@ -751,18 +765,20 @@ class Sim:
             self.ski_signal(now, r)
 
     def inject_hang(self, now):
-        r = self.reps[0]
-        if r.container != "running" or not r.app:
-            # pick any running replica
-            cands = [x for x in self.reps if x.container == "running" and x.app]
-            if not cands:
-                return
-            r = cands[0]
-        self.victim = r.idx
-        r.advance(now)
-        r.hung = True
-        r.pending += self.cfg.workers      # hang goroutines count as pending
-        r.ver += 1                          # cancel scheduled completions
+        # running replicas first, in index order; hang_k of them at once
+        cands = [x for x in self.reps if x.container == "running" and x.app]
+        cands += [x for x in self.reps if x not in cands]
+        self.victims = []
+        for r in cands[:max(1, self.cfg.hang_k)]:
+            if r.container != "running" or not r.app:
+                continue
+            self.victims.append(r.idx)
+            r.advance(now)
+            r.hung = True
+            r.pending += self.cfg.workers      # hang goroutines count as pending
+            r.ver += 1                          # cancel scheduled completions
+        if self.victims:
+            self.victim = self.victims[0]
 
     # ---- metrics ----------------------------------------------------------------
     def sample(self, now):
@@ -829,6 +845,19 @@ def summarize(sim: Sim) -> dict:
         out["t_start"] = (starts[0] - t_inj) if starts else float("nan")
         out["detected"] = int(bool(kills))
         out["restarts_after_inject"] = len(starts)
+        if cfg.scenario == "H":
+            # every hung replica: time to its first restart (nan if never)
+            firsts = []
+            for v in getattr(sim, "victims", [victim]):
+                k = [t for (t, why) in sim.reps[v].kill_times if t >= t_inj - 1e-9]
+                firsts.append(k[0] - t_inj if k else float("nan"))
+            out["hung_n"] = len(firsts)
+            out["hung_detected"] = sum(1 for x in firsts if x == x)
+            out["t_all"] = max(firsts) if firsts and all(x == x for x in firsts) else float("nan")
+            # restarts of replicas that were not hung (false restarts)
+            vs = set(getattr(sim, "victims", [victim]))
+            out["false_restarts"] = sum(1 for r in sim.reps if r.idx not in vs
+                                        for (t, _) in r.kill_times if t >= t_inj - 1e-9)
     if cfg.scenario == "P" and cfg.burst:
         b_end = int(cfg.burst[0] + cfg.burst[1])
         rec_t = float("nan")
