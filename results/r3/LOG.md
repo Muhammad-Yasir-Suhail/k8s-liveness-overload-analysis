@@ -63,3 +63,7 @@
 2026-12-11T23:12:28+05:00 batch6b: 5 repetitions made, 1 valid in both
 2026-12-12T01:49:32+05:00 batch6b (TeaStore replication session): capacity/replica=26.7, order seed 1796945981
 2026-12-12T01:49:37+05:00 batch6b: repetitions 3-5 invalid (NONE warm-up < 0.90; host under heavy load from another application from about 16:45); repetition 6 run under the same load, stopped and set aside in results/r3/batch6b_discarded; cap raised from 8 to 11 repetitions; session resumed at repetition 6 with the host idle.
+2026-12-12T03:53:45+05:00 batch6b: 6 repetitions made, 2 valid in both
+2026-12-12T05:59:35+05:00 batch6b: 7 repetitions made, 3 valid in both
+2026-12-12T08:05:41+05:00 batch6b: 8 repetitions made, 4 valid in both
+2026-12-12T10:06:57+05:00 batch6b: 9 repetitions made, 5 valid in both

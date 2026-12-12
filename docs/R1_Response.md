@@ -71,7 +71,18 @@ Section, table and figure numbers refer to the revised PDF. Every number in the 
 - **Replication session.** We ran a second, independent TeaStore session with its own calibration, the same arms and the same rule (Table VI, lower block).
   - We tried to top up the first session, but its pre-planned drift check stopped the top-up: the host's TeaStore capacity had moved by 25 %.
   - So the new runs are reported as a replication beside the pre-registered session, not pooled with it.
-  - *[Status at writing: this session is still running. Its rows will be filled before resubmission.]*
+  - The replication is complete: 5 valid repetitions per cell (repetitions 1, 3, 6, 7, 8 under load and 1, 6, 7, 8, 9 after the spike). Repetitions 2–5 failed the warm-up rule because the host was under heavy load from another application, and one more repetition run under that load was stopped and set aside. All of this is logged in `results/r3/LOG.md`, and the set-aside runs are kept in `results/r3/batch6b_discarded`.
+  - Results (Table VI, lower block), as availability % with 95 % CIs, under load / after the spike:
+
+    | Arm | Session 1 | Session 2 (replication) |
+    |---|---|---|
+    | NONE | 98.6 / 99.9 | 99.9 / 100.0 |
+    | FP | 0.0 / 0.0 | 0.0 / 0.0 |
+    | KDEF | 95.7 / 99.0 | 75.6 [38, 95] / 78.2 [38, 100] |
+    | FP+A | 19.1 / 0.0 | 0.0 / 0.0 |
+    | FP+A+B | 96.3 / 87.5 | 89.9 [87, 93] / 95.5 [90, 99] |
+
+  - The replication confirms that FP and FP+A fail completely on a Java service with a slow start. FP+A+B never loops, but it is significantly worse than NONE by 4–10 points; the Kubernetes default (KDEF) entered restart loops in some runs. The paper states these limits in Sec. VI-J, the abstract and the conclusion: the guard was not shown to match running without a probe on TeaStore.
 - **Conservative conclusions** (Sec. VI-J, abstract, conclusion, Sec. VIII). We now state only what TeaStore shows with confidence:
   - the fast probe and the progress check alone fail completely on a Java service with a slow start: 0.0 % and 19.1 % under steady load;
   - the governor breaks that restart loop.
@@ -244,8 +255,7 @@ Sec. VIII also covers:
 **Completed during the revision:**
 - The last EKS batch: FP+A+B with its own control in Hang and Stall, ten runs each (results under Minor 2). It ran on new nodes in two sittings, each re-calibrated before use (21.4 and 23.7 req/s per replica, against 22.5 in the first session; within 6 %). This is disclosed in Sec. V-B and Sec. VIII. All AWS resources were deleted afterwards.
 
-**Being completed now:**
-- The TeaStore replication session.
+- The TeaStore replication session: 5 valid repetitions per cell (results under Major 2).
 
 **Not possible within this revision:**
 - A large multi-node cluster, because of the 5-vCPU account limit. Governor scale is simulator-only and stated as such.
